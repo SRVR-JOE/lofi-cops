@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>LOFI COPS — Scanner Radio × Lofi Beats</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🚔</text></svg>">
+</head>
+<body>
+  <canvas id="visualizer"></canvas>
+
+  <div class="scanlines"></div>
+  <div class="vhs-overlay"></div>
+
+  <div class="container">
+    <header>
+      <h1 class="glitch" data-text="LOFI COPS">LOFI COPS</h1>
+      <p class="tagline">police scanner × lofi beats</p>
+    </header>
+
+    <div class="status-bar">
+      <span class="status-dot"></span>
+      <span id="status-text">READY — click play to tune in</span>
+    </div>
+
+    <div class="controls-grid">
+
+      <!-- Scanner Panel -->
+      <div class="panel scanner-panel">
+        <div class="panel-header">
+          <span class="panel-icon">📡</span>
+          <h2>SCANNER</h2>
+        </div>
+        <div class="freq-display" id="freq-display">
+          <span class="freq-label">FREQ</span>
+          <span class="freq-value" id="freq-value">---.-</span>
+          <span class="freq-unit">MHz</span>
+        </div>
+        <div class="scanner-location" id="scanner-location">Select a feed</div>
+        <select id="scanner-select">
+          <option value="" disabled selected>Choose Scanner Feed...</option>
+          <optgroup label="— Live Feeds (Broadcastify) —">
+            <option value="https://broadcastify.cdnstream1.com/14439" data-freq="460.5" data-loc="Chicago, IL — Police Zone 1">Chicago PD — Zone 1</option>
+            <option value="https://broadcastify.cdnstream1.com/32318" data-freq="476.6" data-loc="Los Angeles, CA — LAPD">LAPD Dispatch</option>
+            <option value="https://broadcastify.cdnstream1.com/15096" data-freq="482.3" data-loc="New York, NY — NYPD">NYPD Central</option>
+            <option value="https://broadcastify.cdnstream1.com/26096" data-freq="453.2" data-loc="Houston, TX — Police">Houston PD</option>
+            <option value="https://broadcastify.cdnstream1.com/38422" data-freq="471.8" data-loc="Phoenix, AZ — Police">Phoenix PD</option>
+            <option value="https://broadcastify.cdnstream1.com/13544" data-freq="466.1" data-loc="San Francisco, CA — Police/Fire">San Francisco PD/Fire</option>
+            <option value="https://broadcastify.cdnstream1.com/31083" data-freq="458.9" data-loc="Denver, CO — Police Dispatch">Denver PD</option>
+            <option value="https://broadcastify.cdnstream1.com/20601" data-freq="462.4" data-loc="Atlanta, GA — Police Zone 5">Atlanta PD</option>
+          </optgroup>
+          <optgroup label="— Custom URL —">
+            <option value="custom">Enter custom stream URL...</option>
+          </optgroup>
+        </select>
+        <input type="url" id="custom-scanner-url" class="custom-url-input hidden" placeholder="Paste scanner stream URL...">
+        <div class="volume-control">
+          <label for="scanner-volume">VOL</label>
+          <input type="range" id="scanner-volume" min="0" max="100" value="70">
+          <span class="volume-value" id="scanner-vol-display">70%</span>
+        </div>
+      </div>
+
+      <!-- Music Panel -->
+      <div class="panel music-panel">
+        <div class="panel-header">
+          <span class="panel-icon">🎵</span>
+          <h2>MUSIC</h2>
+        </div>
+        <div class="now-playing" id="now-playing">
+          <span class="np-label">NOW PLAYING</span>
+          <span class="np-title" id="music-title">—</span>
+        </div>
+        <select id="music-select">
+          <option value="" disabled selected>Choose Music Stream...</option>
+          <optgroup label="— Lofi Streams —">
+            <option value="https://play.streamafrica.net/lofiradio" data-title="Lofi Radio">Lofi Radio</option>
+            <option value="https://streams.ilovemusic.de/iloveradio17.mp3" data-title="Lofi Hip Hop — iLoveRadio">iLoveRadio Lofi</option>
+            <option value="https://stream.zeno.fm/f3wvbbqmdg8uv" data-title="Lofi Girl Radio">Lofi Girl Radio</option>
+            <option value="https://stream.zeno.fm/0r0xa792kwzuv" data-title="Synthwave Radio">Synthwave Radio</option>
+            <option value="https://stream.zeno.fm/yan42cm0m18uv" data-title="Chillhop Radio">Chillhop Radio</option>
+          </optgroup>
+          <optgroup label="— Custom URL —">
+            <option value="custom">Enter custom stream URL...</option>
+          </optgroup>
+        </select>
+        <input type="url" id="custom-music-url" class="custom-url-input hidden" placeholder="Paste music stream URL...">
+        <div class="volume-control">
+          <label for="music-volume">VOL</label>
+          <input type="range" id="music-volume" min="0" max="100" value="50">
+          <span class="volume-value" id="music-vol-display">50%</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Master Controls -->
+    <div class="master-controls">
+      <button id="play-btn" class="play-btn">
+        <span class="play-icon">▶</span>
+        <span class="play-label">TUNE IN</span>
+      </button>
+      <div class="master-volume">
+        <label for="master-volume">MASTER</label>
+        <input type="range" id="master-volume" min="0" max="100" value="80">
+        <span class="volume-value" id="master-vol-display">80%</span>
+      </div>
+    </div>
+
+    <footer>
+      <p>LOFI COPS — scanner feeds via Broadcastify public streams</p>
+      <p class="disclaimer">For entertainment & informational purposes. Not affiliated with any law enforcement agency.</p>
+    </footer>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
