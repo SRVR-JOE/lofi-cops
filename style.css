@@ -587,3 +587,73 @@ footer p {
   background: rgba(0, 255, 245, 0.3);
   color: var(--cyan);
 }
+
+/* ---- Per-channel status ---- */
+.status-dot.warn {
+  background: var(--yellow);
+  box-shadow: 0 0 8px rgba(255, 252, 0, 0.5);
+}
+
+.channel-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 1.6em;
+  margin-bottom: 12px;
+  font-size: 0.7rem;
+  letter-spacing: 0.08em;
+  color: var(--text-dim);
+}
+
+.channel-status-text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.channel-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--text-dim);
+  flex-shrink: 0;
+}
+
+.channel-status[data-state="live"] { color: var(--green); }
+.channel-status[data-state="live"] .channel-dot {
+  background: var(--green);
+  box-shadow: 0 0 6px rgba(1, 255, 112, 0.6);
+}
+
+.channel-status[data-state="connecting"],
+.channel-status[data-state="buffering"],
+.channel-status[data-state="reconnecting"] { color: var(--yellow); }
+.channel-status[data-state="connecting"] .channel-dot,
+.channel-status[data-state="buffering"] .channel-dot,
+.channel-status[data-state="reconnecting"] .channel-dot {
+  background: var(--yellow);
+  animation: pulse-dot 1s infinite;
+}
+
+.channel-status[data-state="error"] { color: var(--red); }
+.channel-status[data-state="error"] .channel-dot {
+  background: var(--red);
+  box-shadow: 0 0 6px rgba(255, 51, 51, 0.6);
+}
+
+.channel-retry {
+  flex-shrink: 0;
+  padding: 2px 8px;
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--text);
+  font: inherit;
+  letter-spacing: 0.1em;
+  cursor: pointer;
+}
+
+.channel-retry:hover {
+  border-color: var(--cyan);
+  color: var(--cyan);
+}
