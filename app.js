@@ -1,246 +1,267 @@
 // ============================================
 // LOFI COPS — Audio Engine & UI Controller
 // ============================================
+//
+// Each channel (scanner, music) is a plain <audio> element whose volume is
+// channel volume x master volume. That plays any stream, with or without CORS
+// headers. When a stream does send CORS headers it is also tapped into a Web
+// Audio analyser so the visualizer shows the real spectrum; otherwise the
+// visualizer falls back to an ambient animation.
 
 (function () {
   'use strict';
 
-  // ---- DOM Elements ----
-  const playBtn = document.getElementById('play-btn');
+  const $ = (id) => document.getElementById(id);
+
+  const playBtn = $('play-btn');
   const playIcon = playBtn.querySelector('.play-icon');
   const playLabel = playBtn.querySelector('.play-label');
-  const statusText = document.getElementById('status-text');
+  const statusText = $('status-text');
   const statusDot = document.querySelector('.status-dot');
 
-  const scannerSelect = document.getElementById('scanner-select');
-  const customScannerUrl = document.getElementById('custom-scanner-url');
-  const scannerVolume = document.getElementById('scanner-volume');
-  const scannerVolDisplay = document.getElementById('scanner-vol-display');
-  const freqValue = document.getElementById('freq-value');
-  const scannerLocation = document.getElementById('scanner-location');
+  const scannerSelect = $('scanner-select');
+  const customScannerUrl = $('custom-scanner-url');
+  const scannerVolume = $('scanner-volume');
+  const freqValue = $('freq-value');
+  const scannerLocation = $('scanner-location');
 
-  const musicSelect = document.getElementById('music-select');
-  const customMusicUrl = document.getElementById('custom-music-url');
-  const musicVolume = document.getElementById('music-volume');
-  const musicVolDisplay = document.getElementById('music-vol-display');
-  const musicTitle = document.getElementById('music-title');
+  const musicSelect = $('music-select');
+  const customMusicUrl = $('custom-music-url');
+  const musicVolume = $('music-volume');
+  const musicTitle = $('music-title');
 
-  const masterVolume = document.getElementById('master-volume');
-  const masterVolDisplay = document.getElementById('master-vol-display');
+  const masterVolume = $('master-volume');
 
-  const canvas = document.getElementById('visualizer');
+  const canvas = $('visualizer');
   const ctx = canvas.getContext('2d');
 
-  // ---- State ----
+  const RETRY_DELAY_MS = 4000;
+  const MAX_RETRIES = 5;
+
   let isPlaying = false;
   let audioContext = null;
-  let scannerAudio = null;
-  let musicAudio = null;
-  let scannerGain = null;
-  let musicGain = null;
-  let masterGain = null;
   let analyser = null;
   let animationId = null;
 
-  // ---- Initialize Audio Context (on user gesture) ----
-  function initAudioContext() {
+  function ensureAudioContext() {
     if (audioContext) return;
-
-    audioContext = new (window.AudioContext || window.webkitAudioContext)();
-
-    // Create gain nodes
-    scannerGain = audioContext.createGain();
-    musicGain = audioContext.createGain();
-    masterGain = audioContext.createGain();
-
-    // Create analyser for visualizer
+    const Ctor = window.AudioContext || window.webkitAudioContext;
+    if (!Ctor) return;
+    audioContext = new Ctor();
     analyser = audioContext.createAnalyser();
     analyser.fftSize = 256;
-
-    // Route: source -> individual gain -> master gain -> analyser -> output
-    scannerGain.connect(masterGain);
-    musicGain.connect(masterGain);
-    masterGain.connect(analyser);
     analyser.connect(audioContext.destination);
-
-    // Set initial volumes
-    updateVolumes();
   }
 
-  // ---- Create/Update Audio Elements ----
-  function createAudioElement(url) {
-    const audio = new Audio();
-    audio.crossOrigin = 'anonymous';
-    audio.preload = 'none';
-    audio.src = url;
-    return audio;
-  }
+  // ---- Channel: one stream with fallback + auto-reconnect ----
+  function createChannel(label, slider) {
+    const ch = {
+      label,
+      state: 'idle', // idle | connecting | live | buffering | error
+      audio: null,
+      url: '',
+      gen: 0,
+      retries: 0,
+      retryTimer: null,
+    };
 
-  function connectAudioToGain(audioElement, gainNode) {
-    try {
-      const source = audioContext.createMediaElementSource(audioElement);
-      source.connect(gainNode);
-      return source;
-    } catch (e) {
-      // Element may already be connected
-      console.warn('Audio source connection:', e.message);
-      return null;
+    function volume() {
+      return (slider.value / 100) * (masterVolume.value / 100);
     }
-  }
 
-  // ---- Get Selected URLs ----
-  function getScannerUrl() {
-    const val = scannerSelect.value;
-    if (val === 'custom') {
-      return customScannerUrl.value.trim();
+    function setState(state) {
+      ch.state = state;
+      renderStatus();
     }
-    return val;
-  }
 
-  function getMusicUrl() {
-    const val = musicSelect.value;
-    if (val === 'custom') {
-      return customMusicUrl.value.trim();
+    function teardown() {
+      clearTimeout(ch.retryTimer);
+      if (ch.audio) {
+        ch.audio.pause();
+        ch.audio.removeAttribute('src');
+        ch.audio.load();
+        ch.audio = null;
+      }
     }
-    return val;
+
+    function scheduleRetry(gen) {
+      if (gen !== ch.gen || !isPlaying) return;
+      if (ch.retries >= MAX_RETRIES) {
+        setState('error');
+        return;
+      }
+      ch.retries += 1;
+      setState('connecting');
+      ch.retryTimer = setTimeout(() => {
+        if (gen === ch.gen && isPlaying) connect(ch.url, gen);
+      }, RETRY_DELAY_MS);
+    }
+
+    // Try once with the given CORS mode. Resolves true when audio is playing.
+    function attempt(url, gen, useCors) {
+      return new Promise((resolve) => {
+        const audio = new Audio();
+        if (useCors) audio.crossOrigin = 'anonymous';
+        audio.preload = 'none';
+        audio.volume = volume();
+        audio.src = url;
+
+        let settled = false;
+        const finish = (ok) => {
+          if (settled) return;
+          settled = true;
+          if (!ok || gen !== ch.gen) {
+            audio.pause();
+            audio.removeAttribute('src');
+            audio.load();
+            resolve(false);
+            return;
+          }
+          resolve(true);
+        };
+
+        audio.addEventListener('playing', () => {
+          if (gen !== ch.gen) return finish(false);
+          if (!settled) {
+            ch.audio = audio;
+            if (useCors && audioContext) {
+              try {
+                audioContext.createMediaElementSource(audio).connect(analyser);
+              } catch (e) {
+                console.warn(label + ': analyser tap failed:', e.message);
+              }
+            }
+            finish(true);
+          }
+          ch.retries = 0;
+          setState('live');
+        });
+        audio.addEventListener('waiting', () => {
+          if (gen === ch.gen && ch.audio === audio) setState('buffering');
+        });
+        const dropped = () => {
+          if (!settled) return finish(false);
+          if (gen === ch.gen && ch.audio === audio) {
+            teardown();
+            scheduleRetry(gen);
+          }
+        };
+        audio.addEventListener('error', dropped);
+        audio.addEventListener('ended', dropped);
+
+        audio.play().catch(() => finish(false));
+      });
+    }
+
+    async function connect(url, gen) {
+      if (await attempt(url, gen, true)) return;
+      if (gen !== ch.gen) return;
+      if (await attempt(url, gen, false)) return;
+      if (gen !== ch.gen) return;
+      scheduleRetry(gen);
+    }
+
+    ch.play = function (url) {
+      ch.gen += 1;
+      teardown();
+      ch.url = url;
+      ch.retries = 0;
+      if (!url) {
+        setState('idle');
+        return;
+      }
+      setState('connecting');
+      connect(url, ch.gen);
+    };
+
+    ch.stop = function () {
+      ch.gen += 1;
+      teardown();
+      ch.state = 'idle';
+    };
+
+    ch.applyVolume = function () {
+      if (ch.audio) ch.audio.volume = volume();
+    };
+
+    return ch;
   }
 
-  // ---- Volume Management ----
-  function updateVolumes() {
-    if (!audioContext) return;
+  const scanner = createChannel('SCANNER', scannerVolume);
+  const music = createChannel('MUSIC', musicVolume);
 
-    const sv = scannerVolume.value / 100;
-    const mv = musicVolume.value / 100;
-    const master = masterVolume.value / 100;
-
-    scannerGain.gain.setTargetAtTime(sv, audioContext.currentTime, 0.05);
-    musicGain.gain.setTargetAtTime(mv, audioContext.currentTime, 0.05);
-    masterGain.gain.setTargetAtTime(master, audioContext.currentTime, 0.05);
-
-    scannerVolDisplay.textContent = scannerVolume.value + '%';
-    musicVolDisplay.textContent = musicVolume.value + '%';
-    masterVolDisplay.textContent = masterVolume.value + '%';
-  }
-
-  // ---- Status Updates ----
+  // ---- Status ----
   function setStatus(text, state) {
     statusText.textContent = text;
     statusDot.className = 'status-dot';
-    if (state === 'live') statusDot.classList.add('live');
-    if (state === 'error') statusDot.classList.add('error');
+    if (state) statusDot.classList.add(state);
+  }
+
+  function renderStatus() {
+    if (!isPlaying) return;
+    const parts = [scanner, music]
+      .filter((ch) => ch.state !== 'idle')
+      .map((ch) => {
+        const text = {
+          connecting: 'connecting…',
+          live: 'live',
+          buffering: 'buffering…',
+          error: 'stream unavailable',
+        }[ch.state];
+        return ch.label + ': ' + text;
+      });
+    const states = [scanner.state, music.state];
+    const dot = states.includes('live') || states.includes('buffering')
+      ? 'live'
+      : states.includes('error') && !states.includes('connecting') ? 'error' : null;
+    setStatus(parts.join('  ·  '), dot);
+  }
+
+  // ---- Selection helpers ----
+  function selectedUrl(select, customInput) {
+    return select.value === 'custom' ? customInput.value.trim() : select.value;
+  }
+
+  function updateVolumeLabels() {
+    $('scanner-vol-display').textContent = scannerVolume.value + '%';
+    $('music-vol-display').textContent = musicVolume.value + '%';
+    $('master-vol-display').textContent = masterVolume.value + '%';
+  }
+
+  function updateVolumes() {
+    scanner.applyVolume();
+    music.applyVolume();
+    updateVolumeLabels();
   }
 
   // ---- Play / Stop ----
-  async function startPlayback() {
-    const scannerUrl = getScannerUrl();
-    const musicUrl = getMusicUrl();
+  function startPlayback() {
+    const scannerUrl = selectedUrl(scannerSelect, customScannerUrl);
+    const musicUrl = selectedUrl(musicSelect, customMusicUrl);
 
     if (!scannerUrl && !musicUrl) {
       setStatus('SELECT at least one feed to start', 'error');
       return;
     }
 
-    initAudioContext();
-
-    if (audioContext.state === 'suspended') {
-      await audioContext.resume();
-    }
-
-    setStatus('CONNECTING...', null);
-
-    let scannerOk = false;
-    let musicOk = false;
-
-    // Start scanner
-    if (scannerUrl) {
-      try {
-        if (scannerAudio) {
-          scannerAudio.pause();
-          scannerAudio.src = '';
-        }
-        scannerAudio = createAudioElement(scannerUrl);
-        connectAudioToGain(scannerAudio, scannerGain);
-
-        scannerAudio.addEventListener('error', () => {
-          console.warn('Scanner stream error — may be CORS restricted');
-          setStatus('SCANNER: stream error (may need CORS proxy)', 'error');
-        });
-
-        scannerAudio.addEventListener('playing', () => {
-          scannerOk = true;
-          updateLiveStatus(scannerOk, musicOk);
-        });
-
-        scannerAudio.addEventListener('waiting', () => {
-          setStatus('SCANNER: buffering...', 'live');
-        });
-
-        await scannerAudio.play();
-      } catch (e) {
-        console.error('Scanner play error:', e);
-        setStatus('SCANNER: ' + e.message, 'error');
-      }
-    }
-
-    // Start music
-    if (musicUrl) {
-      try {
-        if (musicAudio) {
-          musicAudio.pause();
-          musicAudio.src = '';
-        }
-        musicAudio = createAudioElement(musicUrl);
-        connectAudioToGain(musicAudio, musicGain);
-
-        musicAudio.addEventListener('error', () => {
-          console.warn('Music stream error');
-          setStatus('MUSIC: stream error', 'error');
-        });
-
-        musicAudio.addEventListener('playing', () => {
-          musicOk = true;
-          updateLiveStatus(scannerOk, musicOk);
-        });
-
-        await musicAudio.play();
-      } catch (e) {
-        console.error('Music play error:', e);
-        setStatus('MUSIC: ' + e.message, 'error');
-      }
-    }
+    ensureAudioContext();
+    if (audioContext && audioContext.state === 'suspended') audioContext.resume();
 
     isPlaying = true;
     playBtn.classList.add('playing');
     playIcon.textContent = '⏸';
     playLabel.textContent = 'STOP';
 
+    scanner.play(scannerUrl);
+    music.play(musicUrl);
     startVisualizer();
-    startFrequencySweep();
-  }
-
-  function updateLiveStatus(scannerOk, musicOk) {
-    if (scannerOk && musicOk) {
-      setStatus('LIVE — scanner + music streaming', 'live');
-    } else if (scannerOk) {
-      setStatus('LIVE — scanner streaming', 'live');
-    } else if (musicOk) {
-      setStatus('LIVE — music streaming', 'live');
-    }
   }
 
   function stopPlayback() {
-    if (scannerAudio) {
-      scannerAudio.pause();
-      scannerAudio.src = '';
-      scannerAudio = null;
-    }
-    if (musicAudio) {
-      musicAudio.pause();
-      musicAudio.src = '';
-      musicAudio = null;
-    }
-
     isPlaying = false;
+    scanner.stop();
+    music.stop();
+
     playBtn.classList.remove('playing');
     playIcon.textContent = '▶';
     playLabel.textContent = 'TUNE IN';
@@ -250,220 +271,121 @@
       cancelAnimationFrame(animationId);
       animationId = null;
     }
-
-    clearCanvas();
-    stopFrequencySweep();
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
   }
 
-  // ---- Frequency Display Sweep Effect ----
-  let freqInterval = null;
-
-  function startFrequencySweep() {
-    // If a specific freq is set from selection, keep it
-    const selected = scannerSelect.options[scannerSelect.selectedIndex];
-    if (selected && selected.dataset.freq) return;
-
-    // Random sweep effect when no specific feed selected
-    freqInterval = setInterval(() => {
-      if (!isPlaying) return;
-      const f = (400 + Math.random() * 100).toFixed(1);
-      freqValue.textContent = f;
-    }, 3000);
-  }
-
-  function stopFrequencySweep() {
-    if (freqInterval) {
-      clearInterval(freqInterval);
-      freqInterval = null;
-    }
-  }
-
-  // ---- Audio Visualizer ----
+  // ---- Visualizer ----
   function resizeCanvas() {
     canvas.width = window.innerWidth;
     canvas.height = window.innerHeight;
   }
 
-  function clearCanvas() {
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-  }
-
   function startVisualizer() {
-    if (!analyser) return;
+    if (animationId) return;
+    const bins = analyser ? analyser.frequencyBinCount : 128;
+    const data = new Uint8Array(bins);
 
-    const bufferLength = analyser.frequencyBinCount;
-    const dataArray = new Uint8Array(bufferLength);
-
-    function draw() {
+    function draw(now) {
       animationId = requestAnimationFrame(draw);
-      analyser.getByteFrequencyData(dataArray);
+
+      let hasSignal = false;
+      if (analyser) {
+        analyser.getByteFrequencyData(data);
+        for (let i = 0; i < bins; i++) {
+          if (data[i]) { hasSignal = true; break; }
+        }
+      }
+      // No readable audio (stream without CORS headers): ambient motion instead.
+      if (!hasSignal) {
+        const live = scanner.state === 'live' || music.state === 'live';
+        const t = now / 1000;
+        for (let i = 0; i < bins; i++) {
+          const wave = Math.sin(t * 1.3 + i * 0.21) + Math.sin(t * 0.7 + i * 0.07) + Math.sin(t * 2.1 + i * 0.43);
+          const falloff = 1 - i / bins;
+          data[i] = live ? Math.max(0, (wave + 3) / 6) * 150 * falloff : 0;
+        }
+      }
 
       ctx.fillStyle = 'rgba(10, 10, 18, 0.15)';
       ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-      const barWidth = (canvas.width / bufferLength) * 2;
+      const barWidth = (canvas.width / bins) * 2;
       let x = 0;
-
-      for (let i = 0; i < bufferLength; i++) {
-        const v = dataArray[i] / 255;
+      for (let i = 0; i < bins; i++) {
+        const v = data[i] / 255;
         const barHeight = v * canvas.height * 0.5;
-
-        // Gradient from cyan to magenta based on frequency
-        const hue = 180 + (i / bufferLength) * 120;
+        const hue = 180 + (i / bins) * 120;
         ctx.fillStyle = `hsla(${hue}, 100%, 60%, ${0.3 + v * 0.5})`;
-
-        // Draw from bottom
         ctx.fillRect(x, canvas.height - barHeight, barWidth - 1, barHeight);
-
-        // Mirror on top (faint)
         ctx.fillStyle = `hsla(${hue}, 100%, 60%, ${0.05 + v * 0.15})`;
         ctx.fillRect(x, 0, barWidth - 1, barHeight * 0.3);
-
         x += barWidth;
       }
-
-      // Horizon line
-      ctx.strokeStyle = 'rgba(0, 255, 245, 0.08)';
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(0, canvas.height * 0.5);
-      ctx.lineTo(canvas.width, canvas.height * 0.5);
-      ctx.stroke();
     }
 
-    draw();
+    animationId = requestAnimationFrame(draw);
   }
 
-  // ---- Event Listeners ----
-
-  // Play button
+  // ---- Events ----
   playBtn.addEventListener('click', () => {
-    if (isPlaying) {
-      stopPlayback();
-    } else {
-      startPlayback();
-    }
+    if (isPlaying) stopPlayback();
+    else startPlayback();
   });
 
-  // Scanner select
   scannerSelect.addEventListener('change', () => {
-    const val = scannerSelect.value;
     const selected = scannerSelect.options[scannerSelect.selectedIndex];
-
-    if (val === 'custom') {
-      customScannerUrl.classList.remove('hidden');
-      freqValue.textContent = '---.-';
-      scannerLocation.textContent = 'Custom feed';
-    } else {
-      customScannerUrl.classList.add('hidden');
-
-      // Update frequency display
-      if (selected.dataset.freq) {
-        freqValue.textContent = selected.dataset.freq;
-      }
-      if (selected.dataset.loc) {
-        scannerLocation.textContent = selected.dataset.loc;
-      }
-
-      // If already playing, switch feed live
-      if (isPlaying && val) {
-        switchScanner(val);
-      }
-    }
+    const custom = scannerSelect.value === 'custom';
+    customScannerUrl.classList.toggle('hidden', !custom);
+    freqValue.textContent = selected.dataset.freq || '---.-';
+    scannerLocation.textContent = custom ? 'Custom feed' : (selected.dataset.loc || '');
+    if (isPlaying && !custom) scanner.play(scannerSelect.value);
   });
 
-  // Music select
   musicSelect.addEventListener('change', () => {
-    const val = musicSelect.value;
     const selected = musicSelect.options[musicSelect.selectedIndex];
-
-    if (val === 'custom') {
-      customMusicUrl.classList.remove('hidden');
-      musicTitle.textContent = 'Custom stream';
-    } else {
-      customMusicUrl.classList.add('hidden');
-
-      if (selected.dataset.title) {
-        musicTitle.textContent = selected.dataset.title;
-      }
-
-      // If already playing, switch music live
-      if (isPlaying && val) {
-        switchMusic(val);
-      }
-    }
+    const custom = musicSelect.value === 'custom';
+    customMusicUrl.classList.toggle('hidden', !custom);
+    musicTitle.textContent = custom ? 'Custom stream' : (selected.dataset.title || '—');
+    if (isPlaying && !custom) music.play(musicSelect.value);
   });
 
-  // Live switching
-  async function switchScanner(url) {
-    if (scannerAudio) {
-      scannerAudio.pause();
-      scannerAudio.src = '';
-    }
-    scannerAudio = createAudioElement(url);
-    connectAudioToGain(scannerAudio, scannerGain);
-    try {
-      await scannerAudio.play();
-      setStatus('LIVE — switched scanner feed', 'live');
-    } catch (e) {
-      setStatus('SCANNER: ' + e.message, 'error');
-    }
-  }
-
-  async function switchMusic(url) {
-    if (musicAudio) {
-      musicAudio.pause();
-      musicAudio.src = '';
-    }
-    musicAudio = createAudioElement(url);
-    connectAudioToGain(musicAudio, musicGain);
-    try {
-      await musicAudio.play();
-      setStatus('LIVE — switched music stream', 'live');
-    } catch (e) {
-      setStatus('MUSIC: ' + e.message, 'error');
-    }
-  }
-
-  // Custom URL enter key
   customScannerUrl.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' && isPlaying) {
-      const url = customScannerUrl.value.trim();
-      if (url) switchScanner(url);
-    }
+    if (e.key !== 'Enter') return;
+    if (isPlaying) scanner.play(customScannerUrl.value.trim());
+    else startPlayback();
   });
 
   customMusicUrl.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' && isPlaying) {
-      const url = customMusicUrl.value.trim();
-      if (url) switchMusic(url);
-    }
+    if (e.key !== 'Enter') return;
+    if (isPlaying) music.play(customMusicUrl.value.trim());
+    else startPlayback();
   });
 
-  // Volume controls
   scannerVolume.addEventListener('input', updateVolumes);
   musicVolume.addEventListener('input', updateVolumes);
   masterVolume.addEventListener('input', updateVolumes);
 
-  // Canvas resize
   window.addEventListener('resize', resizeCanvas);
   resizeCanvas();
 
-  // Keyboard shortcuts
+  let volumeBeforeMute = masterVolume.value;
   document.addEventListener('keydown', (e) => {
-    // Space = toggle play
-    if (e.code === 'Space' && e.target.tagName !== 'INPUT' && e.target.tagName !== 'SELECT') {
+    const tag = e.target.tagName;
+    if (tag === 'INPUT' || tag === 'SELECT' || tag === 'BUTTON') return;
+    if (e.code === 'Space') {
       e.preventDefault();
       playBtn.click();
-    }
-    // M = mute master
-    if (e.code === 'KeyM' && e.target.tagName !== 'INPUT') {
-      masterVolume.value = masterVolume.value === '0' ? '80' : '0';
+    } else if (e.code === 'KeyM') {
+      if (masterVolume.value === '0') {
+        masterVolume.value = volumeBeforeMute;
+      } else {
+        volumeBeforeMute = masterVolume.value;
+        masterVolume.value = '0';
+      }
       updateVolumes();
     }
   });
 
-  // ---- Initial State ----
+  updateVolumeLabels();
   setStatus('READY — select feeds and hit play', null);
-
 })();

@@ -511,10 +511,6 @@ input[type="range"]::-moz-range-thumb {
   box-shadow: 0 0 10px rgba(255, 51, 51, 0.5);
 }
 
-.play-btn.playing .play-icon::after {
-  content: '⏸';
-}
-
 .play-icon {
   font-size: 1.2rem;
 }
