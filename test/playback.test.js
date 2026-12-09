@@ -126,7 +126,7 @@ async function run() {
   mock = await start();
   browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
 
-  await test('feeds.js: menus are built from the data file (35 scanner + 10 music + custom)', async ({ open }) => {
+  await test('feeds.js: menus are built from the data file (61 scanner + 10 music + custom)', async ({ open }) => {
     const page = await open({ realFeeds: true });
     const info = await page.evaluate(() => ({
       sc: document.querySelectorAll('#scanner-select optgroup option').length,
@@ -135,10 +135,10 @@ async function run() {
       data: window.LOFI_COPS_FEEDS.scanner.length + '+' + window.LOFI_COPS_FEEDS.music.length,
       audio: document.querySelectorAll('audio').length,
     }));
-    eq(info.data, '35+10', 'entries in feeds.js');
-    eq(info.sc, 36, 'scanner options incl. custom');
+    eq(info.data, '61+10', 'entries in feeds.js');
+    eq(info.sc, 62, 'scanner options incl. custom');
     eq(info.mu, 11, 'music options incl. custom');
-    eq(info.groups.join('|'), '— Major Cities —|— County / State —|— Custom URL —', 'scanner groups');
+    eq(info.groups.join('|'), '— Verified live — independent —|— Verified live — Broadcastify relays —|— Big cities (untested) —|— County / State (untested) —|— Custom URL —', 'scanner groups');
     await pick(page, 'scanner', 'chicago-pd-zone-1');
     eq(await page.textContent('#freq-value'), '460.5', 'freq display');
     eq(await page.textContent('#scanner-location'), 'Chicago, IL — Police Zone 1', 'location display');
