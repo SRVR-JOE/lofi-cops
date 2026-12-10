@@ -138,7 +138,7 @@ async function run() {
     eq(info.data, '61+10', 'entries in feeds.js');
     eq(info.sc, 62, 'scanner options incl. custom');
     eq(info.mu, 11, 'music options incl. custom');
-    eq(info.groups.join('|'), '— Verified live — independent —|— Verified live — Broadcastify relays —|— Big cities (untested) —|— County / State (untested) —|— Custom URL —', 'scanner groups');
+    eq(info.groups.join('|'), 'Verified live · Independent|Verified live · Broadcastify relays|Untested · Big cities|Untested · County and state|Your own', 'scanner groups');
     await pick(page, 'scanner', 'chicago-pd-zone-1');
     eq(await page.textContent('#freq-value'), '460.5', 'freq display');
     eq(await page.textContent('#scanner-location'), 'Chicago, IL — Police Zone 1', 'location display');

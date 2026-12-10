@@ -97,8 +97,8 @@
   }
 
   const channels = {
-    scanner: makeChannel('scanner', 'SCANNER', 'Choose Scanner Feed...'),
-    music: makeChannel('music', 'MUSIC', 'Choose Music Stream...'),
+    scanner: makeChannel('scanner', 'SCANNER', 'Choose a scanner feed'),
+    music: makeChannel('music', 'MUSIC', 'Choose a music stream'),
   };
   const order = [channels.scanner, channels.music];
 
@@ -134,7 +134,7 @@
       let og = groups.get(name);
       if (!og) {
         og = document.createElement('optgroup');
-        og.label = '— ' + name + ' —';
+        og.label = name;
         groups.set(name, og);
         sel.appendChild(og);
       }
@@ -145,10 +145,10 @@
     });
 
     const customGroup = document.createElement('optgroup');
-    customGroup.label = '— Custom URL —';
+    customGroup.label = 'Your own';
     const customOpt = document.createElement('option');
     customOpt.value = 'custom';
-    customOpt.textContent = 'Enter custom stream URL...';
+    customOpt.textContent = 'Enter a custom stream URL';
     customGroup.appendChild(customOpt);
     sel.appendChild(customGroup);
   }
@@ -180,6 +180,20 @@
     };
   }
 
+  // Needle on the 450-486 MHz scale under the frequency readout.
+  function setDial(freq) {
+    const needle = $('dial-needle');
+    if (!needle) return;
+    const f = parseFloat(freq);
+    needle.classList.toggle('on', isFinite(f));
+    if (isFinite(f)) needle.style.left = Math.max(0, Math.min(100, ((f - 450) / 36) * 100)).toFixed(1) + '%';
+  }
+
+  // Lets the stylesheet draw the filled part of each slider track.
+  function paintRange(input) {
+    input.style.setProperty('--fill', input.value + '%');
+  }
+
   function updateFeedDisplay(ch) {
     const val = ch.ui.select.value;
     const feed = val && val !== 'custom' ? findFeed(ch, val) : null;
@@ -188,9 +202,11 @@
     if (ch.key === 'scanner') {
       if (val === 'custom') {
         freqValue.textContent = '---.-';
+        setDial(null);
         scannerLocation.textContent = 'Custom feed';
       } else if (feed) {
         if (feed.freq) freqValue.textContent = feed.freq;
+        setDial(feed.freq);
         if (feed.loc) scannerLocation.textContent = feed.loc;
       }
     } else if (val === 'custom') {
@@ -259,10 +275,12 @@
         }
       }
       ch.ui.volDisplay.textContent = ch.ui.volume.value + '%';
+      paintRange(ch.ui.volume);
     });
 
     if (masterGain) masterGain.gain.setTargetAtTime(master, audioCtx.currentTime, 0.03);
     masterVolDisplay.textContent = masterVolume.value + '%';
+    paintRange(masterVolume);
   }
 
   // ---- Web Audio (enhancement only) ----
@@ -768,8 +786,9 @@
   const synthLevels = new Float32Array(BINS);
 
   function resizeCanvas() {
-    canvas.width = window.innerWidth;
-    canvas.height = window.innerHeight;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.max(1, Math.round(canvas.clientWidth * dpr));
+    canvas.height = Math.max(1, Math.round(canvas.clientHeight * dpr));
   }
 
   function clearCanvas() {
@@ -802,37 +821,26 @@
     if (analysable()) analyser.getByteFrequencyData(spectrum);
     else synthSpectrum(t || 0);
 
-    ctx.fillStyle = 'rgba(10, 10, 18, 0.15)';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    const w = canvas.width;
+    const h = canvas.height;
+    const dpr = w / Math.max(1, canvas.clientWidth);
+    ctx.clearRect(0, 0, w, h);
 
-    const barWidth = (canvas.width / BINS) * 2;
-    let x = 0;
-
-    for (let i = 0; i < BINS; i++) {
-      const v = spectrum[i] / 255;
-      const barHeight = v * canvas.height * 0.5;
-
-      // Gradient from cyan to magenta based on frequency
-      const hue = 180 + (i / BINS) * 120;
-      ctx.fillStyle = `hsla(${hue}, 100%, 60%, ${0.3 + v * 0.5})`;
-
-      // Draw from bottom
-      ctx.fillRect(x, canvas.height - barHeight, barWidth - 1, barHeight);
-
-      // Mirror on top (faint)
-      ctx.fillStyle = `hsla(${hue}, 100%, 60%, ${0.05 + v * 0.15})`;
-      ctx.fillRect(x, 0, barWidth - 1, barHeight * 0.3);
-
-      x += barWidth;
+    // Thin bars on a fixed pitch; the upper bins carry little, so use the lower 3/4.
+    const pitch = 5 * dpr;
+    const barW = 2 * dpr;
+    const count = Math.max(8, Math.floor(w / pitch));
+    const usable = Math.floor(BINS * 0.75);
+    for (let k = 0; k < count; k++) {
+      const from = Math.floor((k / count) * usable);
+      const to = Math.max(from + 1, Math.floor(((k + 1) / count) * usable));
+      let sum = 0;
+      for (let i = from; i < to; i++) sum += spectrum[i];
+      const v = sum / (to - from) / 255;
+      const barH = Math.max(2 * dpr, v * h);
+      ctx.fillStyle = 'rgba(236, 232, 223, ' + (0.22 + v * 0.7).toFixed(3) + ')';
+      ctx.fillRect(Math.round(k * pitch), h - barH, barW, barH);
     }
-
-    // Horizon line
-    ctx.strokeStyle = 'rgba(0, 255, 245, 0.08)';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(0, canvas.height * 0.5);
-    ctx.lineTo(canvas.width, canvas.height * 0.5);
-    ctx.stroke();
   }
 
   function startVisualizer() {
