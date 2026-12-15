@@ -40,6 +40,10 @@
         <div class="scanner-location" id="scanner-location">Select a feed</div>
         <select id="scanner-select">
           <option value="" disabled selected>Choose Scanner Feed...</option>
+          <optgroup label="— Nashville / Williamson County, TN —">
+            <option value="https://broadcastify.cdnstream1.com/22471" data-loc="Nashville, TN — Metro Fire / Public Safety (feed 22471, mostly encrypted)">Metro Nashville Fire / Public Safety</option>
+            <option value="https://broadcastify.cdnstream1.com/23321" data-loc="Nashville, TN — Metro Police Dispatch (feed 23321, reported offline)">Metro Nashville Police Dispatch (reported offline)</option>
+          </optgroup>
           <optgroup label="— Major Cities —">
             <option value="https://broadcastify.cdnstream1.com/14439" data-freq="460.5" data-loc="Chicago, IL — Police Zone 1">Chicago PD — Zone 1</option>
             <option value="https://broadcastify.cdnstream1.com/14440" data-freq="460.4" data-loc="Chicago, IL — Police Zones 2 & 3">Chicago PD — Zones 2/3</option>
@@ -57,7 +61,6 @@
             <option value="https://broadcastify.cdnstream1.com/25498" data-freq="470.2" data-loc="Austin, TX — Police">Austin PD</option>
             <option value="https://broadcastify.cdnstream1.com/4603" data-freq="455.1" data-loc="Detroit, MI — Police">Detroit PD</option>
             <option value="https://broadcastify.cdnstream1.com/17868" data-freq="461.6" data-loc="Seattle, WA — Police">Seattle PD</option>
-            <option value="https://broadcastify.cdnstream1.com/21263" data-freq="474.3" data-loc="Nashville, TN — Police">Nashville PD</option>
             <option value="https://broadcastify.cdnstream1.com/14747" data-freq="468.9" data-loc="Baltimore, MD — Police">Baltimore PD</option>
             <option value="https://broadcastify.cdnstream1.com/30279" data-freq="459.4" data-loc="Las Vegas, NV — Metro Police">Las Vegas Metro PD</option>
             <option value="https://broadcastify.cdnstream1.com/22380" data-freq="472.1" data-loc="Portland, OR — Police">Portland PD</option>
@@ -80,10 +83,10 @@
             <option value="https://broadcastify.cdnstream1.com/14601" data-freq="452.7" data-loc="Texas — DPS / Highway Patrol">Texas DPS</option>
           </optgroup>
           <optgroup label="— Custom URL —">
-            <option value="custom">Enter custom stream URL...</option>
+            <option value="custom">Enter stream URL or Broadcastify feed ID...</option>
           </optgroup>
         </select>
-        <input type="url" id="custom-scanner-url" class="custom-url-input hidden" placeholder="Paste scanner stream URL...">
+        <input type="text" id="custom-scanner-url" class="custom-url-input hidden" placeholder="Stream URL, Broadcastify feed link, or feed ID...">
         <div class="volume-control">
           <label for="scanner-volume">VOL</label>
           <input type="range" id="scanner-volume" min="0" max="100" value="70">

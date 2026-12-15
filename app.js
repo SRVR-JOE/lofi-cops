@@ -218,8 +218,17 @@
   }
 
   // ---- Selection helpers ----
+  // Accept a bare Broadcastify feed ID or a feed page link as well as a stream URL.
+  function toStreamUrl(input) {
+    const text = input.trim();
+    const feed = text.match(/^(\d+)$/) ||
+      text.match(/broadcastify\.com\/(?:listen\/feed|webPlayer)\/(\d+)/i) ||
+      text.match(/broadcastify\.com\/.*[?&]feedId=(\d+)/i);
+    return feed ? 'https://broadcastify.cdnstream1.com/' + feed[1] : text;
+  }
+
   function selectedUrl(select, customInput) {
-    return select.value === 'custom' ? customInput.value.trim() : select.value;
+    return select.value === 'custom' ? toStreamUrl(customInput.value) : select.value;
   }
 
   function updateVolumeLabels() {
@@ -351,7 +360,7 @@
 
   customScannerUrl.addEventListener('keydown', (e) => {
     if (e.key !== 'Enter') return;
-    if (isPlaying) scanner.play(customScannerUrl.value.trim());
+    if (isPlaying) scanner.play(toStreamUrl(customScannerUrl.value));
     else startPlayback();
   });
 
