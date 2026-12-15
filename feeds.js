@@ -21,6 +21,13 @@
 
 window.LOFI_COPS_FEEDS = {
   scanner: [
+    // Nashville / Williamson County, TN. Feed IDs come from Broadcastify's own
+    // feed pages (found by web search, 2026-12-15); the stream URLs are NOT
+    // verified. Broadcastify's notes say Metro Fire is mostly encrypted and
+    // the Metro Police feed was taken offline. Williamson County agencies are
+    // only on Broadcastify Calls, which has no stream URL to play here.
+    { id: 'nashville-metro-fire-public-safety', name: 'Metro Nashville Fire / Public Safety (untested, mostly encrypted)', group: 'Nashville / Williamson County, TN', url: 'https://broadcastify.cdnstream1.com/22471', loc: 'Nashville, TN — Metro Fire / Public Safety · Broadcastify feed 22471' },
+    { id: 'nashville-metro-police-dispatch', name: 'Metro Nashville Police Dispatch (untested, reported offline)', group: 'Nashville / Williamson County, TN', url: 'https://broadcastify.cdnstream1.com/23321', loc: 'Nashville, TN — Metro Police Dispatch · Broadcastify feed 23321' },
     // Verified: each URL below returned HTTP 200 audio/mpeg and played in Chromium on 2026-12-09.
     { id: 'columbia-montour-counties-pa-fire-ems', name: 'Columbia / Montour Counties, PA Fire, EMS', group: 'Verified live · Independent', url: 'https://stream.rcast.net/209051', freq: '472.7', loc: 'Columbia / Montour Counties, PA Fire, EMS' },
     { id: 'perth-western-australia-fire-and-rescue', name: 'Perth, Western Australia Fire and Rescue', group: 'Verified live · Independent', url: 'https://stream.warsug.info/WARSUG', freq: '469.3', loc: 'Perth, Western Australia Fire and Rescue', cors: false },
@@ -65,7 +72,6 @@ window.LOFI_COPS_FEEDS = {
     { id: 'austin-pd', name: 'Austin PD', group: 'Untested · Big cities', url: 'https://broadcastify.cdnstream1.com/25498', freq: '470.2', loc: 'Austin, TX — Police' },
     { id: 'detroit-pd', name: 'Detroit PD', group: 'Untested · Big cities', url: 'https://broadcastify.cdnstream1.com/4603', freq: '455.1', loc: 'Detroit, MI — Police' },
     { id: 'seattle-pd', name: 'Seattle PD', group: 'Untested · Big cities', url: 'https://broadcastify.cdnstream1.com/17868', freq: '461.6', loc: 'Seattle, WA — Police' },
-    { id: 'nashville-pd', name: 'Nashville PD', group: 'Untested · Big cities', url: 'https://broadcastify.cdnstream1.com/21263', freq: '474.3', loc: 'Nashville, TN — Police' },
     { id: 'baltimore-pd', name: 'Baltimore PD', group: 'Untested · Big cities', url: 'https://broadcastify.cdnstream1.com/14747', freq: '468.9', loc: 'Baltimore, MD — Police' },
     { id: 'las-vegas-metro-pd', name: 'Las Vegas Metro PD', group: 'Untested · Big cities', url: 'https://broadcastify.cdnstream1.com/30279', freq: '459.4', loc: 'Las Vegas, NV — Metro Police' },
     { id: 'portland-pd', name: 'Portland PD', group: 'Untested · Big cities', url: 'https://broadcastify.cdnstream1.com/22380', freq: '472.1', loc: 'Portland, OR — Police' },

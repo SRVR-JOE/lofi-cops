@@ -205,7 +205,7 @@
         setDial(null);
         scannerLocation.textContent = 'Custom feed';
       } else if (feed) {
-        if (feed.freq) freqValue.textContent = feed.freq;
+        freqValue.textContent = feed.freq || '---.-';
         setDial(feed.freq);
         if (feed.loc) scannerLocation.textContent = feed.loc;
       }
